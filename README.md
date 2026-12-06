@@ -18,11 +18,6 @@ This repo houses the off-chain infrastructure supporting the Aeternum protocol, 
 - **db** — PostgreSQL client and shared query helpers
 - **config** — Environment validation with Zod and shared constants
 
-## Requirements
-
-- **Node.js 22** — Use Node.js 22 for the most stable and reliable indexing experience with Ponder 0.16.6 (used by `apps/indexer`).
-- **pnpm >= 9**
-
 ## Folder structure
 
 ```
