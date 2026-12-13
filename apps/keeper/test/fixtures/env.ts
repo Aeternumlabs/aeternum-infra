@@ -22,7 +22,7 @@ export const VALID_PRIVATE_KEY_NO_PREFIX =
   "ab".repeat(32);
 
 export const CONTRACT_ADDRESS =
-  "0x9Eb95e4b47aECCB131f20AE7af33A29832499067" as `0x${string}`;
+  "0x493d09C3384623e964508ec0eE96cFf5e2efd5fb" as `0x${string}`;
 
 // --- 1. Raw process.env shape (all values are strings) ---
 
@@ -31,7 +31,7 @@ export const validProcessEnv: Record<string, string> = {
   CHAIN_ID:               "11155111",
   RPC_URL:                "https://ethereum-sepolia-rpc.publicnode.com",
   CONTRACT_ADDRESS:       CONTRACT_ADDRESS,
-  CONTRACT_DEPLOY_BLOCK:  "11140604",
+  CONTRACT_DEPLOY_BLOCK:  "12320794",
   DATABASE_URL:           "postgresql://user:password@localhost:5432/aeternum",
   // Keeper-specific
   KEEPER_PRIVATE_KEY:     VALID_PRIVATE_KEY,
@@ -48,7 +48,7 @@ export const mockSharedEnv = {
   CHAIN_ID:              11155111,
   RPC_URL:               "https://ethereum-sepolia-rpc.publicnode.com",
   CONTRACT_ADDRESS:      CONTRACT_ADDRESS,
-  CONTRACT_DEPLOY_BLOCK: 11140604,
+  CONTRACT_DEPLOY_BLOCK: 12320794,
   DATABASE_URL:          "postgresql://user:password@localhost:5432/aeternum",
 } as const;
 
