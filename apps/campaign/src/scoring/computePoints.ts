@@ -15,7 +15,6 @@
  * CHAIN_IDS.SEPOLIA / CHAIN_IDS.MAINNET from @aeternum/config.
  */
 
-import { MAX_RECOVERY_ATTEMPTS } from "@aeternum/config";
 import type { DbClient } from "@aeternum/db";
 import type { CampaignDbClient } from "../db/client.js";
 import { insertLedgerEntries, type NewLedgerEntry } from "../db/queries.js";
@@ -30,9 +29,10 @@ import { logger } from "../logger.js";
  *  - REGISTERED          — flat points per registration event
  *  - CORE_RECOVERY_CYCLE — a completed RecoveryExecuted (the full
  *                           register → deposit → wait → recover loop)
- *  - EDGE_CASE_REPRODUCTION — the three-attempt failure cycle (the 3rd
- *                           RECOVERY_FAILED for a wallet), and a
- *                           RecoveryCancelled with a zero refund amount
+ *  - EDGE_CASE_REPRODUCTION — the three-attempt failure cycle (a vault the
+ *                           contract abandoned after MAX_RECOVERY_ATTEMPTS
+ *                           consecutive failed recoveries; once per wallet),
+ *                           and a RecoveryCancelled with a zero refund amount
  *                           (cancel-on-zero-balance)
  *
  * "Re-registration after abandonment" and other multi-event edge cases
@@ -85,25 +85,27 @@ export async function runSepoliaScoring(
     });
   }
 
-  // Three-attempt failure cycle: award once, on the Nth failure per wallet,
-  // where N = MAX_RECOVERY_ATTEMPTS (mirrors the contract's own retry cap
-  // rather than hardcoding 3 here).
-  const failed = await getTransactionsByType(indexerDb, chainId, "RECOVERY_FAILED", sinceUnixSeconds);
-  const failuresByWallet = new Map<string, number>();
-  for (const tx of failed) {
+  // Three-attempt failure cycle: award once per wallet, when the contract
+  // abandons the vault. The attempt that reaches MAX_RECOVERY_ATTEMPTS emits
+  // RecoveryAbandoned, not RecoveryFailed, so a full cycle is
+  // (MAX_RECOVERY_ATTEMPTS - 1) RecoveryFailed events followed by one
+  // RecoveryAbandoned. Counting RecoveryFailed events would never match a
+  // clean cycle, and would match failures separated by owner activity, which
+  // resets the contract's attempt counter without abandoning the vault.
+  const abandoned = await getTransactionsByType(indexerDb, chainId, "RECOVERY_ABANDONED", sinceUnixSeconds);
+  const abandonedWallets = new Set<string>();
+  for (const tx of abandoned) {
     const key = tx.wallet.toLowerCase();
-    const count = (failuresByWallet.get(key) ?? 0) + 1;
-    failuresByWallet.set(key, count);
-    if (count === MAX_RECOVERY_ATTEMPTS) {
-      entries.push({
-        wallet: tx.wallet,
-        phase: "sepolia",
-        actionType: "EDGE_CASE_REPRODUCTION",
-        basePoints: SEPOLIA_ACTION_POINTS.EDGE_CASE_REPRODUCTION,
-        weight: PHASE_WEIGHTS.sepolia,
-        reference: `${tx.wallet.toLowerCase()}-three-attempt-cycle`,
-      });
-    }
+    if (abandonedWallets.has(key)) continue; // once per wallet
+    abandonedWallets.add(key);
+    entries.push({
+      wallet: tx.wallet,
+      phase: "sepolia",
+      actionType: "EDGE_CASE_REPRODUCTION",
+      basePoints: SEPOLIA_ACTION_POINTS.EDGE_CASE_REPRODUCTION,
+      weight: PHASE_WEIGHTS.sepolia,
+      reference: `${key}-three-attempt-cycle`,
+    });
   }
 
   const filtered: NewLedgerEntry[] = [];
