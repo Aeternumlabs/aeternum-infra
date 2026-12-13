@@ -57,7 +57,7 @@ pnpm codegen      # Generate schema/type artifacts
 - **Rate limit**: 10 requests/second
 - **Block range**: 1000 blocks per log fetch
 - **Contract**: AeternumVault address and ABI — the address comes from `CONTRACT_ADDRESS`, and the ABI is imported from `@aeternum/blockchain`, not stored locally in this app
-- **Start block**: Read from `CONTRACT_DEPLOY_BLOCK`, currently block `11140604`
+- **Start block**: Read from `CONTRACT_DEPLOY_BLOCK`, currently block `12320794`
 
 ## API
 
