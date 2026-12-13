@@ -16,7 +16,7 @@ import { CHAIN_IDS } from "@aeternum/config";
 
 export const AETERNUM_VAULT_ADDRESSES: Partial<Record<number, `0x${string}`>> =
   {
-    [CHAIN_IDS.SEPOLIA]: "0x9Eb95e4b47aECCB131f20AE7af33A29832499067",
+    [CHAIN_IDS.SEPOLIA]: "0x493d09C3384623e964508ec0eE96cFf5e2efd5fb",
     // [CHAIN_IDS.MAINNET]: "0x..." — add after mainnet deployment
   };
 

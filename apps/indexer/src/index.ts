@@ -304,9 +304,12 @@ ponder.on("AeternumVault:RecoveryCancelled", async ({ event, context }) => {
   const chainId = context.chain.id as number;
   const wallet = event.args.wallet.toLowerCase();
 
-  // Update vault state to reflect cancellation
+  // Update vault state to reflect cancellation. cancelRecovery also clears
+  // isAbandoned on-chain, so an abandoned vault that is cancelled must not
+  // keep the stale flag.
   await context.db.update(schema.vaults, { id: vaultId(chainId, wallet) }).set({
     isCancelled: true,
+    isAbandoned: false,
   });
 
   // Moved from recoveryEvents to unified ledger
