@@ -137,22 +137,11 @@ describe("runSepoliaScoring", () => {
     expect(result.awarded).toBe(1);
   });
 
-  it("awards the three-attempt failure cycle exactly once, on the 3rd failure — not the 1st or 2nd", async () => {
+  it("awards the three-attempt failure cycle once, when the vault is abandoned", async () => {
+    // A full cycle on the contract: MAX_RECOVERY_ATTEMPTS - 1 RecoveryFailed, then RecoveryAbandoned.
     mockTransactionsByType({
-      RECOVERY_FAILED: [
-        tx({ type: "RECOVERY_FAILED", id: "fail-1" }),
-        tx({ type: "RECOVERY_FAILED", id: "fail-2" }),
-      ],
-    });
-
-    const result = await runSepoliaScoring(indexerDb, campaignDb, CHAIN_ID, 0n);
-
-    expect(result.awarded).toBe(0);
-  });
-
-  it("still awards only once even with more than 3 failures for the same wallet", async () => {
-    mockTransactionsByType({
-      RECOVERY_FAILED: Array.from({ length: 5 }, (_, i) => tx({ type: "RECOVERY_FAILED", id: `fail-${i}` })),
+      RECOVERY_FAILED: [tx({ type: "RECOVERY_FAILED", id: "fail-1" }), tx({ type: "RECOVERY_FAILED", id: "fail-2" })],
+      RECOVERY_ABANDONED: [tx({ type: "RECOVERY_ABANDONED", id: "abandon-1" })],
     });
 
     const result = await runSepoliaScoring(indexerDb, campaignDb, CHAIN_ID, 0n);
@@ -160,25 +149,54 @@ describe("runSepoliaScoring", () => {
     expect(result.awarded).toBe(1);
     expect(mockInsertLedgerEntries).toHaveBeenCalledWith(
       campaignDb,
-      expect.arrayContaining([expect.objectContaining({ reference: `${WALLET.toLowerCase()}-three-attempt-cycle` })]),
+      expect.arrayContaining([
+        expect.objectContaining({
+          actionType: "EDGE_CASE_REPRODUCTION",
+          reference: `${WALLET.toLowerCase()}-three-attempt-cycle`,
+        }),
+      ]),
     );
   });
 
-  it("counts failures per wallet independently — one wallet's 3rd failure doesn't award for another's 2nd", async () => {
-    const walletB = makeAddress(2);
+  it("does NOT award for failed recoveries that never reach abandonment", async () => {
+    // e.g. fail, fail, the owner pings (the contract resets its counter), fail:
+    // three RecoveryFailed events but no RecoveryAbandoned.
     mockTransactionsByType({
-      RECOVERY_FAILED: [
-        tx({ type: "RECOVERY_FAILED", wallet: WALLET, id: "a1" }),
-        tx({ type: "RECOVERY_FAILED", wallet: WALLET, id: "a2" }),
-        tx({ type: "RECOVERY_FAILED", wallet: WALLET, id: "a3" }),
-        tx({ type: "RECOVERY_FAILED", wallet: walletB, id: "b1" }),
-        tx({ type: "RECOVERY_FAILED", wallet: walletB, id: "b2" }),
+      RECOVERY_FAILED: Array.from({ length: 3 }, (_, i) => tx({ type: "RECOVERY_FAILED", id: `fail-${i}` })),
+    });
+
+    const result = await runSepoliaScoring(indexerDb, campaignDb, CHAIN_ID, 0n);
+
+    expect(result.awarded).toBe(0);
+  });
+
+  it("still awards only once when the same wallet is abandoned more than once", async () => {
+    // Abandoned, re-registered with another failing backup, abandoned again.
+    mockTransactionsByType({
+      RECOVERY_ABANDONED: [
+        tx({ type: "RECOVERY_ABANDONED", id: "abandon-1" }),
+        tx({ type: "RECOVERY_ABANDONED", id: "abandon-2" }),
       ],
     });
 
     const result = await runSepoliaScoring(indexerDb, campaignDb, CHAIN_ID, 0n);
 
-    expect(result.awarded).toBe(1); // only WALLET's 3rd failure qualifies
+    expect(result.awarded).toBe(1);
+  });
+
+  it("scores abandonment per wallet — a wallet that only failed earns nothing from another's abandonment", async () => {
+    const walletB = makeAddress(2);
+    mockTransactionsByType({
+      RECOVERY_FAILED: [
+        tx({ type: "RECOVERY_FAILED", wallet: walletB, id: "b1" }),
+        tx({ type: "RECOVERY_FAILED", wallet: walletB, id: "b2" }),
+      ],
+      RECOVERY_ABANDONED: [tx({ type: "RECOVERY_ABANDONED", wallet: WALLET, id: "abandon-a" })],
+    });
+
+    const result = await runSepoliaScoring(indexerDb, campaignDb, CHAIN_ID, 0n);
+
+    expect(result.awarded).toBe(1); // only WALLET, which was abandoned
   });
 
   it("filters out entries for a wallet that fails the daily rate limit", async () => {
